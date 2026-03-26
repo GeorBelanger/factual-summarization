@@ -1,0 +1,50 @@
+# CiteXtral default configuration
+# Run with:
+#   python -m factsumm.summarizer \
+#     --model_name citeXtral \
+#     --dataset_name tweetsumm \
+#     --config_file configs/default.yaml
+
+# Model and dataset
+model_name: citeXtral
+dataset_name: tweetsumm
+
+# Dataset sizes
+num_examples_to_evaluate: 110
+num_examples_to_train: 301
+hf_dataset_format: true
+
+# Inference
+max_new_tokens: 450
+model_max_length: 2000
+
+# Training hyperparameters
+learning_rate: 2e-5
+max_steps: 1000
+logging_steps: 10
+save_steps: 100
+eval_steps: 100
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+early_stopping_patience: 3
+
+# Pipeline control
+skip_training: false
+local_run: false
+do_predict: true
+extsum_absum_1_call: true
+oracle_extsum: false
+
+# Self-labeling (CiteXtral only)
+num_cycles: 2
+unlabeled_examples_to_consider: 100
+confidence_threshold: 0.8
+assessment_model: gpt   # options: gpt | mixtral
+
+# Data paths
+base_data_path_local: .
+base_data_path_remote: /mnt/data
+
+# Self-labeled data cache path
+self_labeled_path: outputs/self_labeled

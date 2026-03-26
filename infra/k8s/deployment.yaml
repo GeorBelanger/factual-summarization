@@ -1,0 +1,116 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: factual-summarization-ml
+  namespace: default
+  labels:
+    app: factual-summarization-ml
+    version: "1.0.0"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: factual-summarization-ml
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: factual-summarization-ml
+        version: "1.0.0"
+    spec:
+      # Tolerate nodes with GPU taints
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+
+      # Prefer GPU nodes
+      nodeSelector:
+        accelerator: nvidia-gpu
+
+      containers:
+        - name: ml-service
+          image: factual-summarization-ml:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+
+          # Environment variables from ConfigMap
+          envFrom:
+            - configMapRef:
+                name: factual-summarization-config
+          env:
+            - name: HUGGINGFACE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: factual-summarization-secrets
+                  key: huggingface-token
+                  optional: true
+            - name: WANDB_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: factual-summarization-secrets
+                  key: wandb-api-key
+                  optional: true
+
+          # GPU resource request — 1 GPU per replica
+          resources:
+            requests:
+              memory: "16Gi"
+              cpu: "4"
+              nvidia.com/gpu: "1"
+            limits:
+              memory: "32Gi"
+              cpu: "8"
+              nvidia.com/gpu: "1"
+
+          # Readiness probe — wait for model to load before accepting traffic
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 120
+            periodSeconds: 15
+            timeoutSeconds: 10
+            successThreshold: 1
+            failureThreshold: 5
+
+          # Liveness probe — restart container if it becomes unresponsive
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 180
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+
+          # Mount HuggingFace model cache for faster cold starts
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /root/.cache/huggingface
+
+      volumes:
+        - name: hf-cache
+          emptyDir: {}
+
+      # Allow more time for GPU pods to start
+      terminationGracePeriodSeconds: 60
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: factual-summarization-config
+  namespace: default
+data:
+  MODEL_ID: "mistralai/Mixtral-8x7B-Instruct-v0.1"
+  MAX_NEW_TOKENS: "450"
+  TRANSFORMERS_CACHE: "/root/.cache/huggingface"
+  PYTHONUNBUFFERED: "1"

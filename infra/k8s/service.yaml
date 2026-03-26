@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: factual-summarization-ml
+  namespace: default
+  labels:
+    app: factual-summarization-ml
+  annotations:
+    # Prometheus scraping annotation (if using kube-prometheus-stack)
+    prometheus.io/scrape: "false"
+spec:
+  type: ClusterIP
+  selector:
+    app: factual-summarization-ml
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8000
+      targetPort: 8000

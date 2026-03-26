@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "factual-summarization"
+version = "1.0.0"
+description = "Citation-aware factual summarization of customer support dialogues using LLMs with PEFT fine-tuning"
+readme = "README.md"
+requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: Apache Software License",
+]
+dependencies = [
+    "torch>=2.1.0",
+    "transformers>=4.37.0",
+    "tokenizers>=0.15.0",
+    "accelerate>=0.27.0",
+    "peft>=0.8.0",
+    "datasets>=2.17.0",
+    "evaluate>=0.4.0",
+    "rouge-score>=0.1.2",
+    "bitsandbytes>=0.42.0",
+    "safetensors>=0.4.0",
+    "wandb>=0.16.0",
+    "boto3>=1.34.0",
+    "sagemaker>=2.200.0",
+    "pandas>=2.0.0",
+    "numpy>=1.26.0",
+    "PyYAML>=6.0",
+    "tqdm>=4.66.0",
+    "rapidfuzz>=3.0.0",
+    "scipy>=1.12.0",
+    "scikit-learn>=1.4.0",
+    "fastapi>=0.109.0",
+    "uvicorn>=0.27.0",
+    "pydantic>=2.5.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "black", "isort", "mypy"]
+
+[project.urls]
+"Homepage" = "https://github.com/GeorBelanger/factual-summarization"
+"Bug Tracker" = "https://github.com/GeorBelanger/factual-summarization/issues"
+
+[tool.setuptools.packages.find]
+include = ["factsumm*"]
