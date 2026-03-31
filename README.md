@@ -100,6 +100,97 @@ The agent resolved the issue by performing an immediate account reset. {3} {RESO
 
 ---
 
+## Semantic Tags
+
+Each sentence in the abstractive summary is annotated with one of the following semantic tags, assigned by the model during both training and inference:
+
+| Tag | Description |
+|---|---|
+| `ISSUE` | The core problem or complaint raised by the customer |
+| `RESOLUTION` | The final fix or answer provided by the agent |
+| `RESOLUTION STEP` | An intermediate troubleshooting step taken toward resolution |
+| `QUESTION` | A clarifying question asked by either party |
+| `FEEDBACK` | The customer's reaction or sentiment about the service or outcome |
+| `DEFLECTION` | The agent redirecting the customer to another channel or resource |
+| `WORKAROUND` | A temporary or partial solution offered when full resolution isn't possible |
+
+Tags are placed at the end of each abstractive sentence using the format `{TAG}`, immediately after the citation references `{1,2}`.
+
+---
+
+## Self-Labeling Pipeline
+
+The core innovation in CiteXtral is the **multi-cycle self-labeling** training loop, which allows the model to improve on unlabeled data:
+
+```
+Cycle N:
+  1. Generate pseudo-labels
+     └─ Run current fine-tuned CiteXtral on unlabeled dialogues
+        → produces (extractive + abstractive + citations + tags) per dialogue
+
+  2. Score pseudo-labels
+     └─ Assessment model (Mixtral or GPT-4) evaluates each pseudo-label
+        using an additive rubric:
+          +1  Extractive summary is concise (≤10 sentences)
+          +1  Each abstractive sentence is grounded in cited extractive lines
+          +1  Each abstractive sentence paraphrases (not copies) citations
+          +1  Each abstractive sentence has the correct semantic tag
+        → normalized confidence score in [0, 1]
+
+  3. Filter by threshold
+     └─ Keep only pseudo-labels with score > confidence_threshold (default 0.8)
+
+  4. Combine datasets
+     └─ accepted pseudo-labels + original labeled training set
+
+  5. Fine-tune
+     └─ LoRA (r=8) training on combined dataset for max_steps steps
+        with early stopping on validation loss
+
+Repeat for num_cycles cycles.
+```
+
+All intermediate outputs (pseudo-labels, assessments, confidence scores) are **cached to disk** so a run can be safely interrupted and resumed.
+
+---
+
+## Data Format
+
+### TweetSumm (JSONL)
+
+The primary benchmark. Each line is a JSON object:
+
+```json
+{
+  "dialog": {
+    "turns": [
+      {"sentences": ["Agent: Hello, how can I help?"]},
+      {"sentences": ["Customer: My order hasn't arrived."]}
+    ]
+  },
+  "summaries": {
+    "extractive_summaries": [
+      [{"sentences": ["Customer: My order hasn't arrived."]}]
+    ],
+    "abstractive_summaries": [
+      [{"line": "Customer reported a missing order."}]
+    ]
+  }
+}
+```
+
+Files expected at:
+- `data/tweetsumm/final_train_tweetsum.jsonl`
+- `data/tweetsumm/final_test_tweetsum.jsonl`
+
+### TweetSumm++ / Toloka (JSON)
+
+Extended version with crowdsourced annotations. Files expected at:
+- `data/tweetsumm_plus/training_set_toloka.json`
+- `data/tweetsumm_plus/test_set_toloka.json`
+
+---
+
 ## Tech Stack
 
 | Layer | Technology |
@@ -286,6 +377,51 @@ bash scripts/deploy_aws.sh
 
 ---
 
+## Environment Variables
+
+| Variable | Required | Description |
+|---|---|---|
+| `WANDB_API_KEY` | For training | Weights & Biases API key for experiment tracking |
+| `OPENAI_API_KEY` | If `assessment_model: gpt` | OpenAI key for GPT-4 pseudo-label assessment |
+| `TAVILY_API_KEY` | If `assessment_model: gpt` | Tavily search key used by the LangChain GPT agent |
+| `AWS_DEFAULT_REGION` | For SageMaker | AWS region (e.g. `us-east-1`) |
+| `S3_BUCKET` | For SageMaker | S3 bucket name for data and model artifacts |
+| `SAGEMAKER_ROLE_ARN` | For SageMaker | IAM role ARN with SageMaker permissions |
+| `MONGODB_URI` | For API | MongoDB connection string (default: `mongodb://mongo:27017`) |
+
+---
+
+## Development
+
+### Running tests
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest tests/ -v
+```
+
+Tests are organized by module:
+
+| File | What it tests |
+|---|---|
+| `tests/test_utils.py` | Text cleaning, hashing, reference/tag extraction utilities |
+| `tests/test_rouge_eval.py` | `RougeEval.evaluate` — score computation, edge cases |
+| `tests/test_summarizer.py` | `Summarizer` — model dispatch, config loading, dataset routing |
+
+Tests for `Summarizer` patch heavy ML imports (torch/transformers) so they run without a GPU.
+
+### Code style
+
+```bash
+black factsumm tests
+isort factsumm tests
+mypy factsumm
+```
+
+---
+
 ## Evaluation
 
 ROUGE scores are computed automatically after training. Results are saved to `<output_dir>/ave_rouge_scores.txt`:
@@ -298,6 +434,11 @@ avg_rouge1_abstractive: (precision, recall, f1)
 avg_rouge2_abstractive: (precision, recall, f1)
 avg_rougeL_abstractive: (precision, recall, f1)
 ```
+
+Three evaluation variants are tracked:
+- **Extractive vs. abstractive GT** — how well the extracted lines cover the reference abstractive summary
+- **Abstractive vs. abstractive GT** — primary metric for summary quality
+- **Extractive vs. extractive GT** — fidelity of the extraction step to the gold extractive spans
 
 ---
 
